@@ -36,7 +36,8 @@ data class MakeupDay(val date: LocalDate, val followDayOfWeek: Int)
 /**
  * 内置的节假日调休方案表。
  *
- * 数据来源：国务院办公厅《关于 2026 年部分节假日安排的通知》（国办发明电〔2025〕7 号，2025-11-04）。
+ * 数据来源：国务院办公厅《关于 2026 年部分节假日安排的通知》（国办发明电〔2025〕7 号，2025-11-04）及
+ * 《关于 2027 年部分节假日安排的通知》（国办发明电〔2026〕10 号，2026-11-05）。
  * 官方只规定「哪天放假、哪天上班」，并未规定补课日上星期几的课——**各校口径并不统一**
  * （例：2026-05-09，多数高校按周二课表，少数按周一；2026-09-20 / 10-10，多数按周二/周三，
  * 部分院校一律按周五）。这里采用**多数派口径**作为默认值，用户可在
@@ -68,7 +69,28 @@ object HolidaySchemes {
         ),
     )
 
-    val ALL: List<HolidayScheme> = listOf(Y2026)
+    /** 2027 年放假安排（国务院办公厅 国办发明电〔2026〕10 号） */
+    val Y2027: HolidayScheme = HolidayScheme(
+        year = 2027,
+        holidays = listOf(
+            HolidayRange("元旦", LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 3)),
+            HolidayRange("春节", LocalDate.of(2027, 2, 5), LocalDate.of(2027, 2, 13)),
+            HolidayRange("清明节", LocalDate.of(2027, 4, 3), LocalDate.of(2027, 4, 5)),
+            HolidayRange("劳动节", LocalDate.of(2027, 5, 1), LocalDate.of(2027, 5, 5)),
+            HolidayRange("端午节", LocalDate.of(2027, 6, 9), LocalDate.of(2027, 6, 9)),
+            HolidayRange("中秋节", LocalDate.of(2027, 9, 15), LocalDate.of(2027, 9, 15)),
+            HolidayRange("国庆节", LocalDate.of(2027, 10, 1), LocalDate.of(2027, 10, 7)),
+        ),
+        makeupDays = listOf(
+            MakeupDay(LocalDate.of(2027, 1, 31), followDayOfWeek = 5), // 周日补周五
+            MakeupDay(LocalDate.of(2027, 2, 14), followDayOfWeek = 5), // 周日补周五
+            MakeupDay(LocalDate.of(2027, 5, 8), followDayOfWeek = 3),  // 周六补周三
+            MakeupDay(LocalDate.of(2027, 9, 26), followDayOfWeek = 2), // 周日补周二
+            MakeupDay(LocalDate.of(2027, 10, 9), followDayOfWeek = 4), // 周六补周四
+        ),
+    )
+
+    val ALL: List<HolidayScheme> = listOf(Y2026, Y2027)
 
     /** 按年份取方案；没有内置方案的年份返回 null（该年不做自动调休） */
     fun forYear(year: Int): HolidayScheme? = ALL.firstOrNull { it.year == year }

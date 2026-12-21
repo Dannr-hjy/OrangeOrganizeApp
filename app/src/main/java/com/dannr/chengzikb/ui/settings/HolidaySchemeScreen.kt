@@ -1,5 +1,6 @@
 package com.dannr.chengzikb.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,6 +65,7 @@ fun HolidaySchemeScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
 
     var editing by remember { mutableStateOf<LocalDate?>(null) }
+    var expandedYears by remember { mutableStateOf(setOf(LocalDate.now().year)) }
     val autoEnabled = settings?.autoHoliday == true
     val totalWeeks = settings?.totalWeeks ?: 0
     val termStartMonday = settings?.let { LocalDate.ofEpochDay(it.termStartEpochDay) }
@@ -125,22 +127,24 @@ fun HolidaySchemeScreen(onBack: () -> Unit) {
             HolidaySchemes.ALL.forEach { scheme ->
                 SchemeSection(
                     scheme = scheme,
+                    expanded = scheme.year in expandedYears,
                     autoEnabled = autoEnabled,
                     overrides = overrides,
                     planIndex = planIndex,
+                    onToggle = {
+                        expandedYears = if (scheme.year in expandedYears) expandedYears - scheme.year
+                        else expandedYears + scheme.year
+                    },
                     onEdit = { editing = it },
                 )
             }
 
-            Spacer(Modifier.height(10.dp))
             Text(
-                "补课日按哪天的课表上课，各校教务处口径并不一致（官方通知只规定哪天放假、哪天上班）。" +
-                    "这里用的是多数高校的做法，请以你学校的通知为准：点任意一个补课日即可改成你学校的安排，" +
-                    "也可以在课表里直接点日期头部修改。手动改过的日期始终优先于上面的自动开关。",
-                style = MaterialTheme.typography.labelMedium,
+                "补班日默认课表星期仅供参考，可点日期修改；手动设置始终优先。",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp, bottom = 24.dp),
             )
-            Spacer(Modifier.height(30.dp))
         }
     }
 
@@ -163,124 +167,94 @@ fun HolidaySchemeScreen(onBack: () -> Unit) {
 @Composable
 private fun SchemeSection(
     scheme: HolidayScheme,
+    expanded: Boolean,
     autoEnabled: Boolean,
     overrides: List<DayOverride>,
     planIndex: DayPlanIndex,
+    onToggle: () -> Unit,
     onEdit: (LocalDate) -> Unit,
 ) {
-    Spacer(Modifier.height(18.dp))
-    Text(
-        "${scheme.year} 年放假",
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold,
-    )
-    Spacer(Modifier.height(6.dp))
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-            scheme.holidays.forEachIndexed { i, h ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(h.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Column {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("${scheme.year} 年调休安排", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${WeekMath.shortDate(h.start)} - ${WeekMath.shortDate(h.endInclusive)}",
-                        style = MaterialTheme.typography.bodyMedium,
+                        "${scheme.holidays.size} 个假期 · ${scheme.makeupDays.size} 个补班日",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(
-                        " ${h.days}天",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                 }
-                if (i != scheme.holidays.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                }
+                Text(
+                    if (expanded) "⌃" else "⌄",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-        }
-    }
-
-    Spacer(Modifier.height(18.dp))
-    Text(
-        "${scheme.year} 年补课 / 补班",
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold,
-    )
-    Spacer(Modifier.height(6.dp))
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-            scheme.makeupDays.forEachIndexed { i, m ->
-                val realDay = WeekMath.dayIndexOf(m.date)
-                val manual = overrides.firstOrNull { it.dateEpochDay == m.date.toEpochDay() }
-                // 手动覆盖优先，其次内置方案。这里**恒按开启**求值：本页展示的是方案本身，
-                // 若按开关求值，关掉开关时每行都会退化成「→ 按周六课表」这种废话。
-                // 开关是否真的生效只体现在强调色上（见下方 inEffect）。
-                val effective = manual?.toPlan() ?: planIndex.autoOnly(m.date)
-                val inEffect = manual != null || autoEnabled
-                val effectText = when (effective) {
-                    is DayPlan.Rest -> "休息"
-                    is DayPlan.Follow -> buildString {
-                        append("→ 按${WeekMath.weekdayName(effective.dayOfWeek)}课表")
-                        effective.sourceWeek?.let { w ->
-                            planIndex.variantsFor(effective.dayOfWeek).firstOrNull { w in it.weeks }
-                                ?.let { append("（${it.label}）") }
+            if (expanded) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    Text("放假", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                    scheme.holidays.forEachIndexed { i, h ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(h.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Text(
+                                "${WeekMath.shortDate(h.start)} - ${WeekMath.shortDate(h.endInclusive)}  ${h.days}天",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (i != scheme.holidays.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                         }
                     }
-                }
-                val effectColor = if (inEffect) {
-                    MaterialTheme.colorScheme.tertiary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                Surface(
-                    onClick = { onEdit(m.date) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "${WeekMath.shortDate(m.date)} ${WeekMath.weekdayName(realDay)}",
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            if (manual != null) {
-                                Text(
-                                    "已手动修改",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                )
+                    Text("补班（点击可调整课表星期）", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                    scheme.makeupDays.forEachIndexed { i, m ->
+                        val realDay = WeekMath.dayIndexOf(m.date)
+                        val manual = overrides.firstOrNull { it.dateEpochDay == m.date.toEpochDay() }
+                        // 本页展示方案本身；手动覆盖优先，开关状态通过颜色体现。
+                        val effective = manual?.toPlan() ?: planIndex.autoOnly(m.date)
+                        val inEffect = manual != null || autoEnabled
+                        val effectText = when (effective) {
+                            is DayPlan.Rest -> "休息"
+                            is DayPlan.Follow -> buildString {
+                                append("→ 按${WeekMath.weekdayName(effective.dayOfWeek)}课表")
+                                effective.sourceWeek?.let { w ->
+                                    planIndex.variantsFor(effective.dayOfWeek).firstOrNull { w in it.weeks }
+                                        ?.let { append("（${it.label}）") }
+                                }
                             }
                         }
-                        Text(
-                            effectText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = effectColor,
-                        )
-                        Text(
-                            "  ＞",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        val effectColor = if (inEffect) MaterialTheme.colorScheme.tertiary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                        Surface(
+                            onClick = { onEdit(m.date) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        ) {
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${WeekMath.shortDate(m.date)} ${WeekMath.weekdayName(realDay)}", style = MaterialTheme.typography.bodyMedium)
+                                    if (manual != null) Text("已手动修改", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                                }
+                                Text(effectText, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = effectColor)
+                                Text("  ›", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (i != scheme.makeupDays.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        }
                     }
-                }
-                if (i != scheme.makeupDays.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 }
             }
         }

@@ -88,6 +88,41 @@ class DayPlanTest {
         )
     }
 
+    @Test
+    fun `2027 方案日期与国务院通知一致`() {
+        val s = HolidaySchemes.Y2027
+        assertTrue(s.holidays.all { it.start.year == 2027 && it.endInclusive.year == 2027 })
+        assertTrue(s.makeupDays.all { it.date.year == 2027 })
+        val sorted = s.holidays.sortedBy { it.start }
+        sorted.zipWithNext().forEach { (a, b) -> assertTrue(a.endInclusive < b.start) }
+        s.makeupDays.forEach { assertFalse(s.isHoliday(it.date)) }
+
+        val byName = s.holidays.associateBy { it.name }
+        assertEquals(3, byName.getValue("元旦").days)
+        assertEquals(9, byName.getValue("春节").days)
+        assertEquals(3, byName.getValue("清明节").days)
+        assertEquals(5, byName.getValue("劳动节").days)
+        assertEquals(1, byName.getValue("端午节").days)
+        assertEquals(1, byName.getValue("中秋节").days)
+        assertEquals(7, byName.getValue("国庆节").days)
+        assertEquals(
+            setOf(
+                LocalDate.of(2027, 1, 31), LocalDate.of(2027, 2, 14), LocalDate.of(2027, 5, 8),
+                LocalDate.of(2027, 9, 26), LocalDate.of(2027, 10, 9),
+            ),
+            s.makeupDays.map { it.date }.toSet(),
+        )
+        assertEquals(s, HolidaySchemes.forYear(2027))
+
+        val index = DayPlanIndex.of(emptyList(), autoEnabled = true)
+        assertEquals(DayPlan.Rest, index.planFor(LocalDate.of(2027, 2, 7)))
+        assertEquals(5, followDay(index.planFor(LocalDate.of(2027, 1, 31))))
+        assertEquals(5, followDay(index.planFor(LocalDate.of(2027, 2, 14))))
+        assertEquals(3, followDay(index.planFor(LocalDate.of(2027, 5, 8))))
+        assertEquals(2, followDay(index.planFor(LocalDate.of(2027, 9, 26))))
+        assertEquals(4, followDay(index.planFor(LocalDate.of(2027, 10, 9))))
+    }
+
     /* ---------- 解析优先级 ---------- */
 
     @Test
@@ -150,10 +185,10 @@ class DayPlanTest {
 
     @Test
     fun `没有内置方案的年份不做自动调休`() {
-        assertNull(HolidaySchemes.forYear(2027))
+        assertNull(HolidaySchemes.forYear(2028))
         val idx = DayPlanIndex.of(emptyList(), autoEnabled = true)
-        // 2027-05-01 是周六，不应被当成劳动节放假
-        assertEquals(6, followDay(idx.planFor(LocalDate.of(2027, 5, 1))))
+        // 2028-05-01 没有内置方案，不应被当成劳动节放假
+        assertEquals(1, followDay(idx.planFor(LocalDate.of(2028, 5, 1))))
     }
 
     /* ---------- 辅助查询 ---------- */

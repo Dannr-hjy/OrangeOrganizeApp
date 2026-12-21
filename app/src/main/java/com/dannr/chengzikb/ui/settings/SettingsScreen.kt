@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dannr.chengzikb.data.model.AppSettings
@@ -122,7 +124,7 @@ fun SettingsScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp),
     ) {
-        SectionTitle("个性化")
+        SectionTitle("外观")
         CardGroup {
             LabeledChips(
                 label = "主题",
@@ -221,7 +223,7 @@ fun SettingsScreen(
             }
         }
 
-        SectionTitle("布局")
+        SectionTitle("课表显示")
         CardGroup {
             SwitchRow(label = "显示周末", checked = settings.shownDays >= 7) {
                 onChange(settings.copy(shownDays = if (it) 7 else 5))
@@ -236,10 +238,10 @@ fun SettingsScreen(
             SwitchRow(label = "展示非本周课程", checked = settings.showOtherWeeks) {
                 onChange(settings.copy(showOtherWeeks = it))
             }
-        }
-
-        SectionTitle("显示课程简称")
-        CardGroup {
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 6.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            )
             SwitchRow(label = "在课表中显示简称", checked = settings.showShortNameInGrid) {
                 onChange(settings.copy(showShortNameInGrid = it))
             }
@@ -316,7 +318,11 @@ fun SettingsScreen(
                 Text(
                     reminderStatusText(reminderStatus),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (reminderStatus.notificationWarning != null || !reminderStatus.exactAllowed) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
                 reminderStatus.notificationWarning?.let { warning ->
                     Text(
@@ -327,11 +333,6 @@ fun SettingsScreen(
                     )
                 }
                 TextButton(onClick = onOpenNotificationSettings) { Text("通知声音与横幅设置") }
-                Text(
-                    "请在系统中允许横幅/悬浮通知并关闭静默；勿扰模式可能抑制声音与横幅。",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 if (!reminderStatus.exactAllowed) {
                     Spacer(Modifier.height(2.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -526,9 +527,15 @@ private fun SettingSlider(
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChecked)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChecked)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
